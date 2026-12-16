@@ -30,6 +30,7 @@ DOMAIN,turn2.turnserver.me
 DOMAIN,relay.metered.ca
 DOMAIN,global.stun.twilio.com
 DOMAIN,stun.nextcloud.com
+DOMAIN-KEYWORD,stun
 DST-PORT,10000
 DST-PORT,5350
 DST-PORT,3478
