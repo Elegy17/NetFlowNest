@@ -1,2 +1,5 @@
 DOMAIN-KEYWORD,open-meteo
 DOMAIN-WILDCARD,*siliconflow.com*
+DOMAIN,firebaseinstallations.googleapis.com
+DOMAIN,android.apis.google.com
+DOMAIN,device-provisioning.googleapis.com
