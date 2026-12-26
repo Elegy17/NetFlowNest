@@ -431,7 +431,7 @@ tavern_backup() {
     local out; out="$(detect_output_dir)"
     local ts name archive
     ts="$(date +%Y%m%d-%H%M%S)"
-    name="sillytavern-termux-backup-${ts}"
+    name="sillytavern-backup-${ts}"
     archive="$out/$name.tar.gz"
 
     local selected cards dl
@@ -441,7 +441,7 @@ tavern_backup() {
     log "归档路径：$(color_text "$COLOR_BLUE" "$archive")"
 
     STEP=0
-    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:-}"' EXIT
     local p="$tmp/payload"; mkdir -p "$p/config" "$p/data" "$p/plugins" "$p/public/scripts/extensions"
 
     step "拷贝配置"
@@ -480,7 +480,7 @@ tavern_restore() {
     [[ -f "$archive" ]] || { error "归档不存在：$archive"; return 1; }
 
     local root; root="$(select_tavern_root)" || return 1
-    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:-}"' EXIT
 
     STEP=0
     step "解压归档"
@@ -531,7 +531,7 @@ termux_backup() {
     local out; out="$(detect_output_dir)"
     local ts archive
     ts="$(date +%Y%m%d-%H%M%S)"
-    archive="$out/termux-Xeran-${ts}.tar.gz"
+    archive="$out/termux-backup-${ts}.tar.gz"
 
     local -a args=(); local ex
     for ex in "${TERMUX_EXCLUDES[@]}"; do args+=("--exclude=$ex"); done
@@ -542,7 +542,7 @@ termux_backup() {
 
     STEP=0
     local tmp; tmp="$(mktemp "$(dirname "$archive")/.termux-bak.XXXXXX")" || { error '无法创建临时文件。'; return 1; }
-    trap 'rm -f "$tmp"' EXIT
+    trap 'rm -f "${tmp:-}"' EXIT
     step "打包 home 与 usr"
     (cd "$files_root" && tar -zcf "$tmp" "${args[@]}" home usr) || { error '打包失败。'; return 1; }
     step "校验归档"
@@ -555,7 +555,7 @@ termux_backup() {
 }
 
 termux_restore() {
-    reset_steps 5
+    reset_steps 6
     ensure_tar_available
     local out; out="$(detect_output_dir)"
     local prefix files_root
@@ -571,7 +571,7 @@ termux_restore() {
     archive="$ans"
     [[ -f "$archive" ]] || { error "归档不存在：$archive"; return 1; }
 
-    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:-}"' EXIT
     STEP=0
     step "解压归档"
     tar -xzf "$archive" -C "$tmp" || { error '解压失败，归档可能损坏。'; return 1; }
@@ -583,12 +583,20 @@ termux_restore() {
     warn "此操作会覆盖 Termux 现有文件，请先确认已另行备份！"
     ans="$(read_line '确认恢复？[y/N]：')" || ans=''
     [[ "$ans" == 'y' || "$ans" == 'Y' ]] || { warn '已取消。'; return 1; }
-    step "写回 home 与 usr"
-    cp -a "$tmp/home/." "$files_root/home/"
-    cp -a "$tmp/usr/." "$files_root/usr/"
+    step "写回 home"
+    cp -a --remove-destination "$tmp/home/." "$files_root/home/"
+    step "写回 usr"
+    # 用 unlink-then-create 覆盖，避免向正在执行的二进制/动态库原地写导致 Text file busy 与段错误
+    cp -aR --remove-destination "$tmp/usr/." "$files_root/usr/" || {
+        error "写回 usr/ 时出错。当前 Termux 可能处于不稳定状态，请立即重启 Termux。"
+        trap - EXIT; rm -rf "${tmp:-}"
+        return 1
+    }
     trap - EXIT; rm -rf "$tmp"
     step "恢复完成"
-    printf '\n'; success "Termux 恢复成功，请重启 Termux 生效。"
+    printf '\n'
+    warn "usr/ 已热覆盖，务必立刻重启 Termux 让新二进制与动态库生效。"
+    success "Termux 恢复成功，请重启 Termux 生效。"
 }
 
 # ============================================================
